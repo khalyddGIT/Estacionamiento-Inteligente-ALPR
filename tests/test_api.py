@@ -185,6 +185,26 @@ def test_recognize_image_end_to_end():
     assert top["visual_color"] == "Blanco"
 
 
+def test_recognize_occluded_cgy361_with_ocr_verifier():
+    """Regresión caso real: dígito final '1' ocluido por bolígrafo/dedo se leía como 'CGY-366'."""
+    fixture = Path(__file__).resolve().parent / "fixtures" / "cgy361_pen_occluded.jpg"
+    res = client.post(
+        "/api/recognize/image",
+        params={"apply_peru_correction": True},
+        files={"file": ("imagenes.jpg", fixture.read_bytes(), "image/jpeg")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total_detected"] == 1
+    top = body["plates"][0]
+    assert top["plate"] == "CGY-361"
+    assert top["is_valid_peru"] is True
+    assert top["format_code"] == "PE_AUTO_6"
+    assert top["raw_ocr"] == "CGY366"
+    assert top["visual_color"] == "Amarillo"
+    assert any("Relectura OCR verificadora" in note for note in top["corrections"])
+
+
 def test_recognize_special_plate_gubernamental_ega():
     """Verifica placa especial blanca EGA-002 con prefijo 'E' reducido (split-OCR)."""
     img_bytes = _create_synthetic_peru_special_car_image(

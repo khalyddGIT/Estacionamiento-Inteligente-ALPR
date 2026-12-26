@@ -7,6 +7,7 @@ Módulo independiente de **Reconocimiento Automático de Placas (ALPR/ANPR)** pa
 - **Local y gratuito:** `fast-alpr` con detector `yolo-v9-s-608-license-plate-end2end` y OCR `cct-s-v2-global-model`. Sin servicios en la nube.
 - **Validación MTC / SUNARP:** autos, camionetas, buses y camiones (`XXX-123`); motos y trimotos (`A1-0000`, `ABC-1234`, `1234-5A`); placas especiales (`EGA`, `EPA`, `EUA`, `ECD`, `ERM`, `EEX`, `EZA`).
 - **Corrección OCR:** limpia el encabezado `PERU`, corrige confusiones posicionales (`O↔0`, `I↔1`, `B↔8`, `S↔5`, `Z↔2`) e identifica la Zona Registral SUNARP.
+- **Relectura verificadora:** si el OCR primario duda de algún carácter (p. ej. un dígito parcialmente tapado por un dedo o bolígrafo), un segundo OCR ligero (`cct-xs-v2-global-model`) relee el recorte con padding del 20 % y solo corrige posiciones dudosas con alta confianza y placa válida.
 - **Interfaz web (React + TypeScript + Vite + Tailwind + shadcn/ui):** imagen individual (arrastrar y soltar, `Ctrl+V`, zoom, vista anotada/original), lote con exportación CSV/JSON, video multi-frame con votación ponderada e historial de sesión.
 
 ## Estructura
@@ -52,7 +53,7 @@ python run.py
 - **Interfaz web:** http://127.0.0.1:8000
 - **Documentación API (Swagger):** http://127.0.0.1:8000/docs
 
-> La primera lectura descarga los modelos ONNX (~25–40 MB). Después todo funciona sin internet.
+> La primera lectura descarga los modelos ONNX (~30–45 MB, incluido el OCR verificador de desempate). Después todo funciona sin internet.
 
 ### Desarrollo del frontend
 
@@ -81,6 +82,7 @@ npm run build    # regenera frontend/dist para producción
 ```powershell
 $env:ALPR_DETECTOR_MODEL = "yolo-v9-s-608-license-plate-end2end"  # Más precisión
 $env:ALPR_OCR_MODEL = "cct-s-v2-global-model"                     # O "cct-xs-v2-global-model" (más rápido)
+$env:ALPR_OCR_VERIFIER_MODEL = "cct-xs-v2-global-model"           # OCR de desempate (vacío para desactivar)
 python run.py
 ```
 

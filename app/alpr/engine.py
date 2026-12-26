@@ -233,6 +233,35 @@ def _normalize_raw_ocr_text(text: str | None) -> str:
     return text.replace("_", "").strip()
 
 
+_OCR_VERIFY_CHAR_CONF_THRESHOLD = 0.85
+_OCR_VERIFY_ACCEPT_CONF_THRESHOLD = 0.90
+_OCR_VERIFY_PAD_RATIO = 0.20
+
+
+def _alnum_with_confidences(
+    text: str | None, raw_conf: Any
+) -> tuple[str, list[float]]:
+    """Devuelve el texto alfanumérico en mayúsculas y su confianza por carácter alineada."""
+    if not text:
+        return "", []
+    confs: list[float] = []
+    if isinstance(raw_conf, (list, tuple)):
+        confs = [max(0.0, min(1.0, float(c))) for c in raw_conf]
+    elif raw_conf is not None:
+        confs = [max(0.0, min(1.0, float(raw_conf)))] * len(text)
+    fallback = statistics.mean(confs) if confs else 0.0
+
+    chars: list[str] = []
+    char_confs: list[float] = []
+    for idx, ch in enumerate(text):
+        upper = ch.upper()
+        if not ("A" <= upper <= "Z" or "0" <= upper <= "9"):
+            continue
+        chars.append(upper)
+        char_confs.append(confs[idx] if idx < len(confs) else fallback)
+    return "".join(chars), char_confs
+
+
 def _bbox_iou(a: BoundingBoxSchema, b: BoundingBoxSchema) -> float:
     """Calcula Intersection-over-Union entre dos cajas delimitadoras."""
     ix1 = max(a.x1, b.x1)
@@ -286,6 +315,9 @@ class ALPREngine:
         self._alpr: Any = None
         self._load_lock = threading.Lock()
         self._infer_lock = threading.Lock()
+        self._verifier: Any = None
+        self._verifier_unavailable: bool = False
+        self._verifier_lock = threading.Lock()
 
     @property
     def is_loaded(self) -> bool:
@@ -315,6 +347,61 @@ class ALPREngine:
             return None
         with self._infer_lock:
             return self._alpr.ocr.predict(crop_bgr)
+
+    def _get_ocr_verifier(self) -> Any:
+        """Carga perezosa del OCR verificador (modelo pequeño para desempatar caracteres dudosos)."""
+        if not self.config.ocr_verifier_model or self._verifier_unavailable:
+            return None
+        if self._verifier is not None:
+            return self._verifier
+        with self._verifier_lock:
+            if self._verifier is not None:
+                return self._verifier
+            if self._verifier_unavailable:
+                return None
+            try:
+                from fast_plate_ocr import LicensePlateRecognizer
+
+                self._verifier = LicensePlateRecognizer(
+                    hub_ocr_model=self.config.ocr_verifier_model,
+                    device="cpu",
+                    providers=["CPUExecutionProvider"],
+                )
+            except Exception:
+                self._verifier = None
+                self._verifier_unavailable = True
+            return self._verifier
+
+    def _read_verified_plate(
+        self, crop_bgr: np.ndarray
+    ) -> tuple[str, list[float]] | None:
+        """Relee el recorte con padding del 20% usando el OCR verificador."""
+        if crop_bgr is None or crop_bgr.size == 0 or crop_bgr.ndim != 3:
+            return None
+        verifier = self._get_ocr_verifier()
+        if verifier is None:
+            return None
+        h, w = crop_bgr.shape[:2]
+        pad_y = int(round(h * _OCR_VERIFY_PAD_RATIO))
+        pad_x = int(round(w * _OCR_VERIFY_PAD_RATIO))
+        padded = cv2.copyMakeBorder(
+            crop_bgr, pad_y, pad_y, pad_x, pad_x, cv2.BORDER_REPLICATE
+        )
+        cfg = verifier.config
+        if cfg.image_color_mode == "grayscale":
+            model_input = cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY)
+        elif cfg.image_color_mode == "rgb":
+            model_input = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
+        else:
+            model_input = padded
+        try:
+            with self._infer_lock:
+                prediction = verifier.run_one(model_input, return_confidence=True)
+        except Exception:
+            return None
+        raw_conf = getattr(prediction, "char_probs", None)
+        conf_list = raw_conf.tolist() if hasattr(raw_conf, "tolist") else raw_conf
+        return _alnum_with_confidences(getattr(prediction, "plate", None), conf_list)
 
     def _read_split_body_ocr(self, body_bgr: np.ndarray) -> tuple[str, float]:
         """Lee y limpia el cuerpo principal (5 chars) en el pase split-OCR."""
@@ -381,9 +468,11 @@ class ALPREngine:
             sharpness = compute_sharpness(orig_crop)
             visual = analyze_plate_visuals(detect_crop)
 
-            raw_text = _normalize_raw_ocr_text(item.ocr.text if item.ocr is not None else "")
+            primary_ocr_text = item.ocr.text if item.ocr is not None else ""
+            primary_ocr_conf = item.ocr.confidence if item.ocr is not None else None
+            raw_text = _normalize_raw_ocr_text(primary_ocr_text)
             ocr_conf = (
-                _extract_ocr_confidence(item.ocr.confidence if item.ocr is not None else 0.0)
+                _extract_ocr_confidence(primary_ocr_conf if item.ocr is not None else 0.0)
                 if raw_text
                 else 0.0
             )
@@ -405,6 +494,11 @@ class ALPREngine:
             text_for_validation = raw_text
             display_raw_ocr = raw_text
             pre_corrections: list[str] = []
+            verify_source: np.ndarray | None = detect_crop
+            verify_enabled = True
+            current_char_confs = _alnum_with_confidences(
+                primary_ocr_text, primary_ocr_conf
+            )[1]
 
             # 0) Fallback OCR sobre recorte rectificado cuando la placa estaba inclinada
             if visual.deskewed_crop_bgr is not None:
@@ -447,6 +541,10 @@ class ALPREngine:
                             if use_deskew:
                                 text_for_validation = dk_text
                                 ocr_conf = dk_conf
+                                verify_source = deskew_input
+                                current_char_confs = _alnum_with_confidences(
+                                    dk_text, deskew_ocr.confidence
+                                )[1]
                                 pre_corrections.append(
                                     f"Rectificación de inclinación ({visual.deskew_angle_deg:+.1f}°)"
                                 )
@@ -472,6 +570,7 @@ class ALPREngine:
                 if len(body_alnum) == 5 and body_conf >= 0.50:
                     text_for_validation = "E" + body_alnum
                     ocr_conf = max(ocr_conf, body_conf)
+                    verify_enabled = False
                     pre_corrections.append(
                         "Prefijo 'E' reducido detectado por geometría (split-OCR)"
                     )
@@ -527,11 +626,75 @@ class ALPREngine:
                         if use_inv:
                             text_for_validation = inv_text
                             ocr_conf = inv_conf
+                            verify_source = cv2.bitwise_not(inv_source)
+                            current_char_confs = _alnum_with_confidences(
+                                inv_text, inv_ocr.confidence
+                            )[1]
                             pre_corrections.append(
                                 "Contraste invertido aplicado (texto claro sobre fondo oscuro)"
                             )
                             if not display_raw_ocr:
                                 display_raw_ocr = inv_text
+
+            # 2.5) Relectura con OCR verificador si el OCR primario dudó de algún carácter
+            # (p. ej. último dígito '1' ocluido por un dedo/bolígrafo y confundido con '6').
+            current_alnum = re.sub(r"[^A-Z0-9]", "", text_for_validation.upper())
+            if (
+                verify_enabled
+                and verify_source is not None
+                and verify_source.size > 0
+                and verify_source.ndim == 3
+                and 5 <= len(current_alnum) <= 7
+                and len(current_char_confs) == len(current_alnum)
+                and any(c < _OCR_VERIFY_CHAR_CONF_THRESHOLD for c in current_char_confs)
+            ):
+                verified = self._read_verified_plate(verify_source)
+                if verified is not None:
+                    v_alnum, v_confs = verified
+                    if (
+                        v_alnum != current_alnum
+                        and len(v_confs) == len(v_alnum)
+                        and min(v_confs) >= _OCR_VERIFY_ACCEPT_CONF_THRESHOLD
+                    ):
+                        accept_verified = False
+                        if len(v_alnum) == len(current_alnum):
+                            # Cambios permitidos solo en posiciones donde el OCR primario dudaba
+                            changed_positions = [
+                                idx
+                                for idx, (old_ch, new_ch) in enumerate(
+                                    zip(current_alnum, v_alnum)
+                                )
+                                if old_ch != new_ch
+                            ]
+                            accept_verified = bool(changed_positions) and all(
+                                current_char_confs[idx] < _OCR_VERIFY_CHAR_CONF_THRESHOLD
+                                and v_confs[idx] >= _OCR_VERIFY_ACCEPT_CONF_THRESHOLD
+                                for idx in changed_positions
+                            )
+                        elif (
+                            len(current_alnum) < len(v_alnum) <= 7
+                            and v_alnum.startswith(current_alnum)
+                        ):
+                            # El OCR primario pudo truncar el último carácter (p. ej. CGY36 → CGY361)
+                            primary_validation = validate_peru_plate(
+                                current_alnum,
+                                max_edits=max_edits,
+                                visual_profile=visual,
+                            )
+                            accept_verified = not primary_validation.is_valid_peru
+                        if accept_verified:
+                            v_validation = validate_peru_plate(
+                                v_alnum,
+                                max_edits=max_edits,
+                                visual_profile=visual,
+                            )
+                            if v_validation.is_valid_peru:
+                                pre_corrections.append(
+                                    f"Relectura OCR verificadora: {current_alnum} → {v_alnum}"
+                                )
+                                text_for_validation = v_alnum
+                                ocr_conf = max(ocr_conf, statistics.mean(v_confs))
+                                current_char_confs = v_confs
 
             # Ninguna placa vehicular real tiene menos de 4 caracteres alfanuméricos
             # (filtra falsos positivos de YOLO como íconos o tokens de relleno tipo "_D").

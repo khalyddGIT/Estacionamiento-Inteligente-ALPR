@@ -22,6 +22,12 @@ class ALPRConfig:
         "ALPR_OCR_MODEL",
         "cct-s-v2-global-model",
     )
+    # Modelo OCR ligero usado solo para desempatar caracteres dudosos del OCR primario
+    # (vacío para desactivar la relectura verificadora)
+    ocr_verifier_model: str = os.getenv(
+        "ALPR_OCR_VERIFIER_MODEL",
+        "cct-xs-v2-global-model",
+    )
     # Umbral bajo interno para permitir filtrar dinámicamente por request sin recargar el modelo
     internal_detector_conf_thresh: float = 0.10
     default_min_confidence: float = float(os.getenv("ALPR_DETECTOR_CONF", "0.35"))
