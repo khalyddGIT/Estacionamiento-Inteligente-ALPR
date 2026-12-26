@@ -18,10 +18,7 @@ export function Navbar({ health, healthError, historyCount }: NavbarProps) {
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-panel/90 px-4 backdrop-blur">
       <div className="flex min-w-0 items-center gap-5">
         <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="ALPR Perú">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand font-mono text-[11px] font-bold text-white shadow-sm">
-            PE
-          </span>
-          <span className="hidden text-[15px] font-semibold tracking-tight text-fg sm:inline">
+          <span className="text-[15px] font-semibold tracking-tight text-fg">
             ALPR Perú
           </span>
         </a>
