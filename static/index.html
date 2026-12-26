@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALPR Perú — Reconocimiento de Placas</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111315'/%3E%3Crect x='0' y='0' width='5' height='32' rx='2' fill='%23b91c1c'/%3E%3Ctext x='18' y='21.5' text-anchor='middle' font-family='ui-monospace,Consolas,monospace' font-size='13' font-weight='700' fill='%23ffffff'%3EPE%3C/text%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top Navigation -->
+    <header class="navbar">
+      <div class="nav-left">
+        <a href="/" class="wordmark" aria-label="ALPR Perú">
+          <span class="wordmark-tag">PE</span>
+          <span class="wordmark-name">ALPR Perú</span>
+        </a>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Vistas">
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="single">Imagen</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="batch">Lote</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="video">Video</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="history">
+            Historial <span id="history-count" class="tab-counter">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="nav-right">
+        <div id="engine-status" class="engine-indicator loading" title="Estado del motor local">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="engine-text">Conectando</span>
+        </div>
+        <a href="/docs" target="_blank" rel="noopener" class="nav-link" title="Documentación OpenAPI">
+          <span>API</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7" />
+            <path d="M7 7h10v10" />
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- TAB 1: SINGLE IMAGE STUDIO WORKBENCH -->
+      <section id="tab-single" class="view active" role="tabpanel">
+        <div class="workbench">
+          <!-- Left Stage: Interactive Canvas / Dropzone -->
+          <div class="stage-column">
+            <div class="stage-bar">
+              <div class="stage-title">
+                <span id="single-filename" class="mono-label">Sin archivo cargado</span>
+                <span id="single-metrics" class="stage-meta"></span>
+              </div>
+
+              <div class="stage-actions">
+                <div id="view-toggle" class="segmented hidden" role="group" aria-label="Modo de vista">
+                  <button type="button" id="btn-view-interactive" class="seg-btn active">Interactiva</button>
+                  <button type="button" id="btn-view-annotated" class="seg-btn">Anotada</button>
+                  <button type="button" id="btn-view-original" class="seg-btn">Original</button>
+                </div>
+
+                <div id="zoom-controls" class="segmented hidden" role="group" aria-label="Zoom">
+                  <button type="button" id="btn-zoom-out" class="seg-btn seg-icon" title="Alejar" aria-label="Alejar">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-zoom-reset" class="seg-btn seg-mono" title="Ajustar imagen a la vista">Ajustar</button>
+                  <button type="button" id="btn-zoom-in" class="seg-btn seg-icon" title="Acercar" aria-label="Acercar">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <button type="button" id="btn-download-annotated" class="btn btn-secondary btn-sm hidden" title="Descargar imagen anotada (JPEG)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Descargar</span>
+                </button>
+
+                <button type="button" id="btn-change-single" class="btn btn-secondary btn-sm hidden" title="Cargar otra imagen">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Cambiar</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="single-error" class="inline-error hidden" role="alert"></div>
+
+            <!-- Empty / Upload State -->
+            <div id="single-dropzone" class="canvas-dropzone" tabindex="0" role="button" aria-label="Subir imagen de vehículo">
+              <input type="file" id="single-file-input" accept="image/*" hidden />
+              <div class="drop-inner">
+                <div class="drop-icon-box" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <p class="drop-title">Arrastra una imagen de vehículo o selecciónala</p>
+                <p class="drop-hint">JPG, PNG, WEBP · Pega desde el portapapeles con <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+                <button type="button" id="btn-select-single" class="btn btn-primary">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Seleccionar imagen</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Darkroom Stage -->
+            <div id="single-stage" class="canvas-viewer hidden">
+              <div id="canvas-scroll-area" class="canvas-scroll-area">
+                <div id="canvas-media-frame" class="canvas-media-frame">
+                  <img id="single-preview-img" alt="Vista previa de detección de placa" draggable="false" />
+                  <svg id="single-svg-overlay" class="canvas-svg-overlay" aria-label="Cuadros delimitadores de placas detectadas"></svg>
+                </div>
+              </div>
+              <div id="single-loading-overlay" class="canvas-loading hidden" aria-live="polite">
+                <span class="loader"></span>
+                <span>Ejecutando detección y OCR...</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Master-Detail Inspector Column -->
+          <aside class="inspector-column" aria-label="Inspector de detección">
+            <!-- Compact 2-Row Inference Parameters -->
+            <div class="inspector-section inspector-params">
+              <div class="param-inline-row">
+                <label for="conf-threshold" class="param-label">Umbral</label>
+                <input type="range" id="conf-threshold" class="thin-slider" min="0.10" max="0.90" step="0.05" value="0.35" />
+                <output id="conf-value" class="mono-val">0.35</output>
+                <button type="button" id="btn-rerun-single" class="icon-action-btn hidden" title="Reanalizar" aria-label="Reanalizar">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                </button>
+              </div>
+
+              <label class="switch-row" for="apply-peru-fix">
+                <span class="param-label">Validación Perú (MTC)</span>
+                <span class="toggle-switch">
+                  <input type="checkbox" id="apply-peru-fix" checked />
+                  <span class="toggle-track" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+
+            <!-- Detections Master-Detail Output -->
+            <div class="inspector-section inspector-results">
+              <div class="results-head">
+                <div class="results-title-group">
+                  <h2 class="results-title">Lecturas</h2>
+                  <span id="single-plate-count" class="count-pill">0</span>
+                </div>
+
+                <div class="results-actions">
+                  <div id="plate-nav-stepper" class="nav-stepper hidden" role="group" aria-label="Navegar entre lecturas">
+                    <button type="button" id="btn-prev-plate" class="stepper-btn" title="Lectura anterior (↑)" aria-label="Lectura anterior">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </button>
+                    <button type="button" id="btn-next-plate" class="stepper-btn" title="Siguiente lectura (↓)" aria-label="Siguiente lectura">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <button type="button" id="btn-copy-all" class="btn btn-secondary btn-xs hidden" title="Copiar lista de placas">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                    <span>Copiar</span>
+                  </button>
+
+                  <button type="button" id="btn-copy-json" class="icon-action-btn hidden" title="Copiar JSON" aria-label="Copiar JSON">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" />
+                      <path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Progressive Search / Filter Bar -->
+              <div id="inspector-filter-bar" class="inspector-filter-bar hidden">
+                <div id="inspector-search-wrap" class="search-field hidden">
+                  <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    type="text"
+                    id="inspector-search"
+                    class="search-input"
+                    placeholder="Buscar placa o categoría..."
+                    autocomplete="off"
+                    aria-label="Buscar placa o categoría"
+                  />
+                  <button type="button" id="btn-clear-search" class="search-clear hidden" aria-label="Limpiar búsqueda" title="Limpiar">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div id="inspector-filter-segmented" class="filter-segmented hidden" role="group" aria-label="Filtrar lecturas">
+                  <button type="button" class="filter-pill active" data-filter="all">
+                    <span>Todas</span><span class="pill-count" id="filter-count-all">0</span>
+                  </button>
+                  <button type="button" class="filter-pill" data-filter="valid">
+                    <span>Válidas</span><span class="pill-count" id="filter-count-valid">0</span>
+                  </button>
+                  <button type="button" class="filter-pill" data-filter="special">
+                    <span>Especiales</span><span class="pill-count" id="filter-count-special">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="single-plates-list" class="detections-list">
+                <p class="empty-note">Carga una imagen para inspeccionar las placas detectadas, recortes, perfil visual MTC y validación SUNARP.</p>
+              </div>
+            </div>
+
+            <!-- Quiet Engine Metadata Footer -->
+            <footer class="inspector-footer">
+              <span id="model-meta" class="model-footnote">ONNX Runtime · CPU local</span>
+            </footer>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: BATCH IMAGES -->
+      <section id="tab-batch" class="view" role="tabpanel">
+        <div class="toolbar-strip">
+          <div>
+            <h1 class="view-title">Pruebas en lote</h1>
+            <p class="view-desc">Evalúa múltiples imágenes con los parámetros activos y exporta las métricas. Haz clic en una tarjeta para inspeccionarla.</p>
+          </div>
+          <div class="toolbar-actions">
+            <input type="file" id="batch-file-input" accept="image/*" multiple hidden />
+            <button type="button" id="btn-select-batch" class="btn btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Seleccionar imágenes</span>
+            </button>
+            <button type="button" id="btn-export-csv" class="btn btn-secondary hidden">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Exportar CSV</span>
+            </button>
+            <button type="button" id="btn-export-batch-json" class="btn btn-secondary hidden">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 18 22 12 16 6" />
+                <polyline points="8 6 2 12 8 18" />
+              </svg>
+              <span>Exportar JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="batch-dropzone" class="compact-dropzone" tabindex="0" role="button" aria-label="Arrastrar varias imágenes">
+          <span>Suelta aquí un conjunto de fotos (hasta 50 imágenes por lote) o haz clic para elegir archivos.</span>
+        </div>
+
+        <div id="batch-loading" class="status-banner hidden" aria-live="polite">
+          <span class="loader"></span>
+          <span id="batch-progress-text">Procesando lote...</span>
+        </div>
+
+        <div id="batch-error" class="inline-error hidden" role="alert"></div>
+
+        <div id="batch-results" class="hidden">
+          <dl class="metrics-strip">
+            <div class="metric-cell">
+              <dt>Imágenes</dt>
+              <dd id="kpi-images">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Placas detectadas</dt>
+              <dd id="kpi-plates">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Válidas Perú</dt>
+              <dd id="kpi-valid" class="val-ok">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Tiempo total</dt>
+              <dd id="kpi-time">0 ms</dd>
+            </div>
+          </dl>
+
+          <div id="batch-grid" class="contact-sheet"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: VIDEO MULTI-FRAME -->
+      <section id="tab-video" class="view" role="tabpanel">
+        <div class="toolbar-strip">
+          <div>
+            <h1 class="view-title">Análisis de video</h1>
+            <p class="view-desc">Consolida lecturas por votación ponderada de confianza y nitidez entre fotogramas.</p>
+          </div>
+          <div class="toolbar-actions">
+            <label class="select-field" for="video-sample-fps">
+              <span>Muestreo</span>
+              <select id="video-sample-fps">
+                <option value="2">2 FPS</option>
+                <option value="4" selected>4 FPS</option>
+                <option value="6">6 FPS</option>
+                <option value="10">10 FPS</option>
+              </select>
+            </label>
+            <input type="file" id="video-file-input" accept="video/*" hidden />
+            <button type="button" id="btn-select-video" class="btn btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="23 7 16 12 23 17 23 7" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+              <span>Seleccionar video</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="video-dropzone" class="compact-dropzone" tabindex="0" role="button" aria-label="Arrastrar video">
+          <span>Suelta aquí un archivo de video (MP4, AVI, MOV, MKV) para ejecutar votación multi-frame.</span>
+        </div>
+
+        <div id="video-loading" class="status-banner hidden" aria-live="polite">
+          <span class="loader"></span>
+          <span>Extrayendo fotogramas y consolidando lecturas...</span>
+        </div>
+
+        <div id="video-error" class="inline-error hidden" role="alert"></div>
+
+        <div id="video-results" class="hidden">
+          <dl class="metrics-strip">
+            <div class="metric-cell">
+              <dt>Duración</dt>
+              <dd id="vid-duration">0 s</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Fotogramas analizados</dt>
+              <dd id="vid-frames">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Placas únicas</dt>
+              <dd id="vid-unique" class="val-ok">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Tiempo proceso</dt>
+              <dd id="vid-time">0 s</dd>
+            </div>
+          </dl>
+
+          <div id="video-plates-list" class="video-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: HISTORY -->
+      <section id="tab-history" class="view" role="tabpanel">
+        <div class="toolbar-strip">
+          <div>
+            <h1 class="view-title">Historial de sesión</h1>
+            <p class="view-desc">Registro en memoria de las lecturas realizadas desde el inicio del servicio.</p>
+          </div>
+          <div class="toolbar-actions">
+            <div class="search-field search-field-inline">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                id="history-search"
+                class="search-input"
+                placeholder="Filtrar placa o archivo..."
+                autocomplete="off"
+                aria-label="Filtrar historial por placa, archivo u origen"
+              />
+            </div>
+            <button type="button" id="btn-refresh-history" class="btn btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Actualizar</span>
+            </button>
+            <button type="button" id="btn-clear-history" class="btn btn-secondary btn-danger-text">Limpiar</button>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Origen</th>
+                <th>Archivo</th>
+                <th>Placas</th>
+                <th class="num">Válidas PE</th>
+                <th class="num">Latencia</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr>
+                <td colspan="6" class="table-empty">Sin lecturas registradas todavía.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Window-Wide Drag-and-Drop Overlay -->
+  <div id="global-drop-overlay" class="global-drop-overlay hidden" aria-hidden="true">
+    <div class="global-drop-frame">
+      <div class="drop-icon-box">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </div>
+      <p id="global-drop-title" class="global-drop-title">Suelta la imagen para analizar</p>
+      <p id="global-drop-sub" class="global-drop-sub">Detección YOLO + OCR + perfil visual MTC</p>
+    </div>
+  </div>
+
+  <!-- Batch Item Detail Modal -->
+  <div id="batch-preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batch-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="stage-title">
+          <span id="batch-modal-title" class="mono-label"></span>
+          <span id="batch-modal-meta" class="stage-meta"></span>
+        </div>
+        <button type="button" id="btn-close-batch-modal" class="btn btn-secondary btn-xs" aria-label="Cerrar vista previa">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+          <span>Cerrar</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-media">
+          <img id="batch-modal-img" alt="Vista previa anotada del lote" />
+        </div>
+        <div id="batch-modal-plates" class="modal-plates"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
