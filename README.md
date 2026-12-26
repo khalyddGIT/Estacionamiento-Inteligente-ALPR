@@ -1,79 +1,69 @@
-# ALPR Perú — Módulo Independiente de Reconocimiento de Placas
+# ALPR Perú — Estacionamiento Inteligente
 
-Módulo autónomo de **Reconocimiento Automático de Placas (ALPR/ANPR)** diseñado para pruebas rápidas con imágenes y videos, y listo para integrarse vía **API REST** en un sistema completo de estacionamiento.
+Módulo independiente de **Reconocimiento Automático de Placas (ALPR/ANPR)** para Perú. Funciona **100% local sobre CPU** (ONNX Runtime), expone una **API REST** con FastAPI y una interfaz web para probar con imágenes y videos. Pensado para integrarse en un sistema de estacionamiento.
 
 ## Características
 
-- **100% local y gratuito (CPU / ONNX Runtime):** Usa `fast-alpr` con detector `yolo-v9-s-608-license-plate-end2end` y OCR global `cct-s-v2-global-model`.
-- **Validación y corrección normativa Perú (MTC / SUNARP):**
-  - Autos, camionetas, buses y camiones (`XXX-123` / `A1B-234`).
-  - Motos y trimotos placa azul (`A1-0000`, `A1-6000`).
-  - Motocicletas nuevo formato D.S. 021-2024-MTC (`ABC-1234`).
-  - Motos y mototaxis clásicas (`1234-5A`, `1234-AB`).
-  - Placas especiales MTC (`EGA`, `EPA`, `EUA`, `ECD`, `ERM`, `EEX`, `EZA`) con recuperación auditable de la `E` pequeña lateral en baja resolución.
-  - Limpieza automática del encabezado `PERU` y corrección posicional de confusiones OCR (`O↔0`, `I↔1`, `B↔8`, `S↔5`, `Z↔2`).
-  - Identificación de **Zona Registral SUNARP** (Lima y Callao, Arequipa, Trujillo, Cusco, etc.).
-- **Interfaz Web Interactiva:**
-  - **Imagen individual:** arrastrar y soltar, seleccionar archivo o pegar captura (`Ctrl+V`), comparador Anotada/Original, recorte de placa, barra de confianza y copia rápida.
-  - **Lote de imágenes:** evalúa varias fotos a la vez y exporta resultados a **CSV** o **JSON**.
-  - **Video (Multi-Frame):** muestreo configurable y votación ponderada por confianza + nitidez para estabilizar lecturas en movimiento.
-  - **Historial de sesión** y documentación automática **Swagger UI** en `/docs`.
+- **Local y gratuito:** `fast-alpr` con detector `yolo-v9-s-608-license-plate-end2end` y OCR `cct-s-v2-global-model`. Sin servicios en la nube.
+- **Validación MTC / SUNARP:** autos, camionetas, buses y camiones (`XXX-123`); motos y trimotos (`A1-0000`, `ABC-1234`, `1234-5A`); placas especiales (`EGA`, `EPA`, `EUA`, `ECD`, `ERM`, `EEX`, `EZA`).
+- **Corrección OCR:** limpia el encabezado `PERU`, corrige confusiones posicionales (`O↔0`, `I↔1`, `B↔8`, `S↔5`, `Z↔2`) e identifica la Zona Registral SUNARP.
+- **Interfaz web:** imagen individual (arrastrar y soltar o `Ctrl+V`), lote con exportación CSV/JSON, video multi-frame con votación ponderada e historial de sesión.
 
-## Estructura del Proyecto
+## Estructura
 
 ```text
 Estacionamiento/
 ├── app/
 │   ├── alpr/
-│   │   ├── engine.py           # Motor ONNX (fast-alpr), anotación y recortes
-│   │   ├── peru_validator.py   # Reglas MTC/SUNARP y corrección posicional OCR
-│   │   └── video_processor.py  # Fusión multi-frame ponderada para videos
-│   ├── config.py               # Configuración de modelos y límites
-│   ├── main.py                 # API REST FastAPI + UI estática
+│   │   ├── engine.py           # Motor ONNX, anotación y recortes
+│   │   ├── peru_validator.py   # Reglas MTC/SUNARP y corrección OCR
+│   │   ├── plate_analysis.py   # Análisis de placas
+│   │   └── video_processor.py  # Fusión multi-frame para videos
+│   ├── config.py               # Configuración y límites
+│   ├── main.py                 # API FastAPI + UI estática
 │   └── schemas.py              # Esquemas Pydantic
 ├── static/                     # Interfaz web (HTML/CSS/JS)
-├── tests/                      # Pruebas unitarias y de integración
+├── scripts/                    # Utilidades (generador de muestras)
+├── tests/                      # Pruebas unitarias e integración
 ├── requirements.txt
 └── run.py
 ```
 
-## Cómo Ejecutar
-
-Desde PowerShell en la carpeta del proyecto:
+## Inicio rápido
 
 ```powershell
-.\.venv\Scripts\python.exe run.py
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python run.py
 ```
 
-Luego abre en tu navegador:
-- **Interfaz Web:** `http://127.0.0.1:8000`
-- **Documentación API (Swagger):** `http://127.0.0.1:8000/docs`
+- **Interfaz web:** http://127.0.0.1:8000
+- **Documentación API (Swagger):** http://127.0.0.1:8000/docs
 
-> **Nota:** La primera vez que analices una imagen, `fast-alpr` descargará automáticamente los modelos ONNX a la caché local del sistema (~25–40 MB). A partir de la segunda lectura todo funciona 100% sin internet.
+> La primera lectura descarga los modelos ONNX (~25–40 MB). Después todo funciona sin internet.
 
-## Endpoints Principales para Integración
+## Endpoints
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Estado del motor y modelos cargados |
-| `GET` | `/api/validate?plate=A1B085` | Valida/corrige un texto contra normativa Perú |
-| `POST` | `/api/recognize/image` | Reconoce placas en una imagen (`multipart/form-data`) |
-| `POST` | `/api/recognize/batch` | Reconoce placas en múltiples imágenes |
-| `POST` | `/api/recognize/video` | Procesa un video con votación multi-frame |
-| `GET` | `/api/history` | Lista el historial de la sesión |
+| `GET` | `/api/health` | Estado del motor y modelos |
+| `GET` | `/api/validate?plate=A1B085` | Valida/corrige una placa |
+| `POST` | `/api/recognize/image` | Reconoce placas en una imagen |
+| `POST` | `/api/recognize/batch` | Reconoce placas en lote (máx. 50) |
+| `POST` | `/api/recognize/video` | Reconoce placas en video (multi-frame) |
+| `GET` / `DELETE` | `/api/history` | Lista o limpia el historial |
 
-## Variables de Entorno Opcionales
-
-Puedes cambiar los modelos ONNX sin tocar el código:
+## Configuración opcional
 
 ```powershell
-$env:ALPR_DETECTOR_MODEL = "yolo-v9-s-608-license-plate-end2end"  # Mayor precisión para placas lejanas
-$env:ALPR_OCR_MODEL = "cct-s-v2-global-model"                     # O "cct-xs-v2-global-model" para máxima velocidad
-.\.venv\Scripts\python.exe run.py
+$env:ALPR_DETECTOR_MODEL = "yolo-v9-s-608-license-plate-end2end"  # Más precisión
+$env:ALPR_OCR_MODEL = "cct-s-v2-global-model"                     # O "cct-xs-v2-global-model" (más rápido)
+python run.py
 ```
 
-## Ejecutar Pruebas
+## Pruebas
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -v
+python -m pytest -v
 ```
