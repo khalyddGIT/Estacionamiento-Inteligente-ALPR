@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app.alpr.engine import alpr_engine
 from app.alpr.peru_validator import validate_peru_plate
 from app.alpr.video_processor import analyze_video_file
-from app.config import STATIC_DIR, settings
+from app.config import FRONTEND_DIST_DIR, settings
 from app.schemas import (
     BatchImageRecognitionResponse,
     HealthResponse,
@@ -43,8 +43,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+# Sirve el frontend React compilado con Vite (frontend/dist)
+if (FRONTEND_DIST_DIR / "assets").exists():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=str(FRONTEND_DIST_DIR / "assets")),
+        name="assets",
+    )
 
 _history: deque[HistoryEntrySchema] = deque(maxlen=settings.history_limit)
 
@@ -87,9 +92,12 @@ def _validate_upload_extension(filename: str | None, allowed: set[str], label: s
 
 @app.get("/", include_in_schema=False)
 async def serve_ui() -> FileResponse:
-    index_path = STATIC_DIR / "index.html"
+    index_path = FRONTEND_DIST_DIR / "index.html"
     if not index_path.exists():
-        raise HTTPException(status_code=404, detail="Interfaz web no encontrada.")
+        raise HTTPException(
+            status_code=404,
+            detail="Interfaz web no encontrada. Ejecuta `npm run build` dentro de frontend/.",
+        )
     return FileResponse(str(index_path))
 
 
